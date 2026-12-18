@@ -1,0 +1,356 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.05in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Ind}{\mathbf{1}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\calH}{\mathcal{H}}
+
+\title{\textbf{Two-Chain Parity-Block E-Detectors for\\Delayed-Feedback Conformal Monitoring}}
+
+\author{MEKLAT}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When conformal prediction is deployed on sequential data whose outcomes arrive after a fixed delay $d \ge 1$, miscoverage indicators inside the in-flight pipeline can be arbitrarily dependent. Standard $d$-track monitors handle this by splitting the stream into $d$ interleaved residue classes, paying a union-bound threshold penalty of $d/\delta$ (or relying on cross-filtration combination rules). We study a \textbf{two-chain parity-block e-detector} (referred to here simply as \textbf{PARITY-E}) that groups consecutive residuals into blocks of length $d$ and updates even and odd block chains separately.
+
+We prove: (i) exact anytime-valid null control at a delay-free threshold $2/\delta$ under the conditional delayed null $H_0^{(d)}: \E[\mathrm{err}_t \mid \F_{t-d}] \le \alpha$ with arbitrary in-flight dependence ($\nu_0 = 0$ on block $0$); (ii) a minimax delay lower bound $\Omega(d\log(1/(4\delta))/\Delta^2 - d)$ that matches the upper bound in rate within the block-duplicated class for a change at time $0$ (up to a constant factor of roughly $16$); (iii) a late-break detection-delay proposition for the fresh-capital telescoping restart mixture $M_m = A_m + \frac{1}{m+1}$ showing only logarithmic dependence on the break block $m_0$; and (iv) an approximate small-shift per-observation growth-rate ratio $\frac{g_2/(2d)}{g_t/d} \approx \frac{d}{2(1+(d-1)\bar{\rho}_B)}$ yielding both the growth-rate crossover $\bar{\rho}_B^* = \frac{d-2}{2(d-1)} \to \frac{1}{2}$ and the higher threshold-adjusted delay crossover $\bar{\rho}_{\mathrm{del}}^*$ (e.g., $0.687$ at $d=10$, $0.904$ at $d=40$ for $\delta=0.05$). We validate null calibration with $2{,}000$ replications and $95\%$ Wilson intervals across strictly valid $H_0^{(d)}$ nulls (i.i.d., $\mathrm{MA}(d-1)$, and block-duplicated Bernoulli), and summarize supporting mixing, closed-loop coverage, and discrete stability bounds as proof sketches.
+\end{abstract}
+
+% ====================================================================
+\section{Introduction}
+% ====================================================================
+
+Conformal prediction yields finite-sample, distribution-free prediction sets under exchangeability \citep{barber2023conformal,vovk2013conditional}. In sequential settings, online methods such as Adaptive Conformal Inference (ACI) \citep{gibbs2021adaptive} and Conformal PID Control \citep{angelopoulos2023pid} recover deterministic long-run coverage by adjusting the working miscoverage level $\alpha_t$ from realized errors $\mathrm{err}_t \in \{0,1\}$.
+
+When outcomes arrive after a fixed \emph{feedback delay} $d \ge 1$ (e.g., lagged macroeconomic releases, credit default windows, or clinical readmission horizons), in-flight indicators $\{\mathrm{err}_{t-d+1}, \dots, \mathrm{err}_t\}$ may be arbitrarily dependent. Designing an anytime-valid changepoint monitor \citep{lorden1971procedures,lai1995sequential,ramdas2023savi,shin2023edetectors} requires accounting for this dependence without losing false-alarm control.
+
+\paragraph{Related work.}
+\citet{henzi2022valid} and \citet{arnold2023sequential} develop sequentially valid e-value tests for probabilistic forecast calibration, including multi-step and lagged forecasts via interleaved tracks. \citet{vovk2021evalues} establish general combination rules for e-values, and \citet{choe2024combining} formalize combining e-processes built across different filtrations. \citet{shin2023edetectors} introduce nonparametric e-detectors handling pre-break wealth loss via mixtures and restarts. Recently, \citet{elhalabi2026delayed} analyze $\tau$-delayed ACI ($\tau$-DACI) via phase decomposition, and \citet{fcrag2026anytime} study sticky aGRAPA betting e-processes for conformal RAG monitoring. (By contrast, recent delayed-feedback work on sequential admission of symbolic rules in self-evolving LLM agents, arXiv:2612.26143, addresses a distinct agent-rule setting and does not overlap with parity-block conformal monitoring.) Table~\ref{tab:prior-art} summarizes this positioning conservatively. Odd/even blocking itself is a classical device \citep{berbee1979random}; our contribution is combining two-chain parity-block e-detectors ($2/\delta$ threshold) with fresh-capital restarts, a rate-matching delay lower bound in the duplicated class, and the approximate small-shift growth-rate crossover $\bar{\rho}_B^* \to 1/2$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Positioning of PARITY-E relative to adjacent delayed-feedback and anytime-valid sequential frameworks (``to our knowledge'' reflects metadata and retrieved excerpts where full proofs were not audited).}
+\label{tab:prior-art}
+{\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X c c c@{}}
+\toprule
+Method & Core Mechanism & Threshold & Minimax LB & Closed-Loop $\gamma_t$ \\
+\midrule
+AHZ \citep{arnold2023sequential} & Interleaved track e-values & Track merging & No$^\dagger$ & No$^\dagger$ \\
+$\tau$-DACI \citep{elhalabi2026delayed} & Interleaved $\tau$-phase ACI & None & No$^\dagger$ & Fixed $\gamma$ \\
+FC-RAG \citep{fcrag2026anytime} & Sticky aGRAPA e-process & $1/\delta_e$ & No$^\dagger$ & No$^\dagger$ \\
+\textbf{PARITY-E} (this paper) & Adaptive 2-chain block e-detector & \textbf{$2/\delta$} & \textbf{Yes} & Sketch \\
+\bottomrule
+\end{tabularx}}
+\\{\footnotesize $^\dagger$To our knowledge based on the cited version.}
+\end{table}
+
+% ====================================================================
+\section{Setup, Delayed Null, and Scope of the Assumption}
+% ====================================================================
+
+Let $(\Omega, \F, \{\F_t\}_{t \ge 0}, \Prob)$ support miscoverage indicators $\mathrm{err}_t = \Ind\{Y_t \notin \hat{C}_t(X_t)\} \in \{0, 1\}$, nominal target miscoverage $\alpha \in (0, 1)$, alarm budget $\delta \in (0, 1)$, and fixed deterministic lag $d \ge 1$. Define the \textbf{delayed null hypothesis}
+\begin{equation}
+  H_0^{(d)}:\quad \E\bigl[\mathrm{err}_t \mid \F_{t-d}\bigr] \le \alpha
+  \qquad \text{for all } t \ge d,
+  \label{eq:delayed-null}
+\end{equation}
+with arbitrary joint dependence among in-flight observations $\{\mathrm{err}_s : t - d < s \le t\}$.
+
+\paragraph{Which procedures satisfy $H_0^{(d)}$?}
+Equation~\eqref{eq:delayed-null} is a \emph{conditional calibration} assumption, not a free consequence of conformal prediction. Standard split conformal provides marginal coverage $\Prob(\mathrm{err}_t = 1) \le \alpha$, and ACI provides deterministic long-run frequency control $\frac{1}{T}\sum_{t=1}^T \mathrm{err}_t = \alpha + o(1)$; neither automatically implies $\E[\mathrm{err}_t \mid \F_{t-d}] \le \alpha$ pointwise. In practice, $H_0^{(d)}$ is appropriate when the underlying forecaster and residual process are conditionally calibrated up to lag $d$ (e.g., correctly specified stationary residuals or $\mathrm{MA}(d-1)$ errors), or as a stylized null against which alarm false-alarm rates are measured. When serial dependence persists past lag $d$ (such as $\mathrm{AR}(1)$), $H_0^{(d)}$ is violated and additional guard gaps (Section~\ref{sec:sketches}) are required.
+
+Partition time into consecutive blocks $B_k := \{kd, kd+1, \dots, (k+1)d - 1\}$ ($k \ge 0$), with block-averaged excess miscoverage and block filtration
+\begin{equation}
+  \bar{e}_k := \frac{1}{d}\sum_{t \in B_k} (\mathrm{err}_t - \alpha) \in [-\alpha, 1-\alpha],
+  \qquad
+  \calH_k := \sigma\bigl(\mathrm{err}_t : t < (k+1)d\bigr).
+  \label{eq:block-def}
+\end{equation}
+Every $t \in B_k$ satisfies $t - d \ge (k-1)d$, so $\calH_{k-2} \subseteq \F_{t-d}$ for all $k \ge 2$.
+
+% ====================================================================
+\section{Two-Chain Parity-Block E-Detector and Restart Delay}
+% ====================================================================
+
+Define the two alternating parity chains initialized at $E_{-2}^{(\mathrm{even})} = E_{-1}^{(\mathrm{odd})} = 1$:
+\begin{equation}
+  E_{2m}^{(\mathrm{even})} := \prod_{j=0}^{m} \bigl(1 + \nu_{2j}\bar{e}_{2j}\bigr),
+  \qquad
+  E_{2m+1}^{(\mathrm{odd})} := \prod_{j=0}^{m} \bigl(1 + \nu_{2j+1}\bar{e}_{2j+1}\bigr),
+  \label{eq:two-chain}
+\end{equation}
+enforcing $\nu_0 := 0$ (since $H_0^{(d)}$ applies only for $t \ge d$, leaving block $0$ unbet) and requiring each predictable stake $\nu_k \in [0, 1/\alpha]$ to be $\calH_{k-2}$-measurable for $k \ge 1$.
+
+To prevent pre-break wealth depletion from delaying detection after late breaks, we wrap each parity chain $p \in \{0, 1\}$ ($p=0$ even, $p=1$ odd) in the fresh-capital telescoping mixture (cf.\ \citealp{shin2023edetectors}). To align \eqref{eq:two-chain} with a unified update counter $m = 1, 2, \dots$ on each chain, define the raw block index $k(p, m) := p + 2(m - 1)$ and set $\bar{e}_m^{(p)} := \bar{e}_{k(p,m)}$, $\nu_m^{(p)} := \nu_{k(p,m)}$, and $\calH_{m-1}^{(p)} := \calH_{k(p,m)-2}$ (taking $\calH_{-1}^{(0)}$ and $\calH_{-1}^{(1)}$ trivial). Under this mapping, the first even update $m=1$ corresponds to block $B_0$ where we enforce $\nu_1^{(0)} := \nu_0 = 0$ (leaving block $0$ unbet), while $m=1$ on the odd chain corresponds to block $B_1$ with a deterministic stake $\nu_1^{(1)} = \nu_1 \in [0, 1/\alpha]$; subsequent updates $m \ge 2$ correspond to $B_{2m-2}$ and $B_{2m-1}$. Setting $A_0^{(p)} = 0$, define
+\begin{equation}
+  A_m^{(p)} := \left(A_{m-1}^{(p)} + \frac{1}{m(m+1)}\right)\bigl(1 + \nu_m^{(p)} \bar{e}_m^{(p)}\bigr),
+  \qquad
+  M_m^{(p)} := A_m^{(p)} + \frac{1}{m+1},
+  \label{eq:fresh-capital}
+\end{equation}
+raising an alarm at $\tau_{\mathrm{PE}} := \inf\{m \ge 1 : \max(M_m^{(0)}, M_m^{(1)}) \ge 2/\delta\}$ (measured in active chain steps, corresponding to $2d$ raw steps per update on each chain).
+
+\begin{theorem}[Exact null validity of two-chain parity-block e-detectors]
+\label{thm:block-eprocess}
+Fix $\alpha \in (0, 1)$, delay $d \ge 1$, and alarm level $\delta \in (0, 1)$. Under $H_0^{(d)}$ with arbitrary in-flight dependence, enforcing $\nu_0 := 0$ and $\calH_{k-2}$-measurable stakes $\nu_k \in [0, 1/\alpha]$ for $k \ge 1$:
+\begin{enumerate}
+  \item[(a)] Both the multiplicative processes \eqref{eq:two-chain} and the fresh-capital restart processes \eqref{eq:fresh-capital} are non-negative test supermartingales on their respective parity filtrations, starting at $1$.
+  \item[(b)] Consequently, $\Prob_{H_0^{(d)}}(\tau_{\mathrm{PE}} < \infty) \le \delta$ (and identically for \eqref{eq:two-chain} crossing $2/\delta$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For every $t \in B_{2m}$ ($m \ge 1$), $\calH_{2m-2} \subseteq \F_{t-d}$, so by the tower property and \eqref{eq:delayed-null},
+\[
+  \E[\mathrm{err}_t - \alpha \mid \calH_{2m-2}]
+  = \E\bigl[\E[\mathrm{err}_t - \alpha \mid \F_{t-d}] \mid \calH_{2m-2}\bigr] \le 0.
+\]
+Averaging over $t \in B_{2m}$ yields $\E[\bar{e}_{2m} \mid \calH_{2m-2}] \le 0$. Because $\nu_0 = 0$ and $\nu_{2m} \in [0, 1/\alpha]$ is $\calH_{2m-2}$-measurable for $m \ge 1$, every factor satisfies $1 + \nu_{2m}\bar{e}_{2m} \ge 0$ and $\E[1 + \nu_{2m}\bar{e}_{2m} \mid \calH_{2m-2}] \le 1$. Thus $\{E_{2m}^{(\mathrm{even})}\}$ is a non-negative test supermartingale on $\{\calH_{2m}\}$. For the restart process \eqref{eq:fresh-capital}, note $M_0^{(p)} = 1$, $M_m^{(p)} \ge 0$, and $\frac{1}{m(m+1)} + \frac{1}{m+1} = \frac{1}{m}$, so
+\[
+  \E\bigl[M_m^{(p)} \mid \calH_{m-1}^{(p)}\bigr]
+  \le A_{m-1}^{(p)} + \frac{1}{m(m+1)} + \frac{1}{m+1}
+  = A_{m-1}^{(p)} + \frac{1}{m} = M_{m-1}^{(p)}.
+\]
+Identically, the odd chain is a non-negative test supermartingale. Applying Ville's maximal inequality at level $\delta/2$ to each chain and taking a union bound establishes (b).
+\end{proof}
+
+\begin{proposition}[Late-break detection delay of the restart detector]
+\label{prop:restart-delay}
+Suppose a regime shift occurs at or before block $m_0 \ge 1$ on parity chain $p$, after which every block update achieves expected log-wealth growth $\E[\log(1 + \nu_r^{(p)}\bar{e}_r^{(p)}) \mid \calH_{r-1}^{(p)}] \ge g > 0$ (with bounded increments $|\log(1 + \nu_r^{(p)}\bar{e}_r^{(p)})| \le B$). Then the expected raw-step detection delay after block $m_0$ satisfies
+\begin{equation}
+  \E\bigl[\tau_{\mathrm{raw}} - t_{m_0}\bigr]
+  \;\le\; 2d\left(\frac{\log\!\bigl(2m_0(m_0+1)/\delta\bigr) + B}{g} + 1\right).
+  \label{eq:restart-delay}
+\end{equation}
+In particular, for small shifts ($\Delta > 0$) with $\E[\bar{e}_r] = \Delta$, $\mathrm{Var}(\bar{e}_r) \le \sigma_d^2$, and $\nu \asymp \Delta/\sigma_d^2$, we have $g = \Omega(\Delta^2/\sigma_d^2)$, yielding delay $O\!\left(\frac{d\sigma_d^2\log(2m_0^2/\delta)}{\Delta^2} + d\right)$---growing only logarithmically in the break time $m_0$.
+\end{proposition}
+
+\begin{proof}
+Expanding the recursion \eqref{eq:fresh-capital} by induction yields the exact sum over start blocks $j$:
+\[
+  A_m^{(p)} = \sum_{j=1}^{m} \frac{1}{j(j+1)} \prod_{r=j}^{m} \bigl(1 + \nu_r^{(p)}\bar{e}_r^{(p)}\bigr).
+\]
+Since every term in the sum is non-negative, retaining only the single term started at the break block $j = m_0$ gives
+\[
+  M_m^{(p)} \ge A_m^{(p)} \ge \frac{1}{m_0(m_0+1)} \prod_{r=m_0}^{m} \bigl(1 + \nu_r^{(p)}\bar{e}_r^{(p)}\bigr).
+\]
+Taking logarithms, crossing $2/\delta$ is guaranteed as soon as the cumulative post-break log-wealth satisfies
+\[
+  S_m := \sum_{r=m_0}^{m} \log\!\bigl(1 + \nu_r^{(p)}\bar{e}_r^{(p)}\bigr) \;\ge\; \log\!\left(\frac{2m_0(m_0+1)}{\delta}\right).
+\]
+Let $K := \inf\{m \ge m_0 : S_m \ge \log(2m_0(m_0+1)/\delta)\}$ be this first crossing index. Because $S_m - g(m - m_0 + 1)$ is a submartingale, optional stopping (with overshoot at most $B$) yields
+\[
+  g\,\E[K - m_0 + 1] \le \log\!\left(\frac{2m_0(m_0+1)}{\delta}\right) + B.
+\]
+Multiplying by the $2d$ raw steps per update on parity chain $p$ proves \eqref{eq:restart-delay}.
+\end{proof}
+
+\begin{remark}[Conservativeness of the single-term lower bound]
+Proposition~\ref{prop:restart-delay} is a loose upper bound in practice: for example, on the \texttt{iid}, $d=40$, $\Delta=0.02$ row of Table~\ref{tab:oracle-rmd} it gives roughly $12{,}000$ raw steps versus $3{,}654$ observed. Retaining only the single term $j = m_0$ discards earlier start terms $j < m_0$ in the mixture whose initial weights $1/(j(j+1))$ are larger and whose accumulated post-break wealth contributes substantially to $A_m^{(p)}$.
+\end{remark}
+
+% ====================================================================
+\section{Minimax Delay Lower Bound}
+% ====================================================================
+
+\begin{theorem}[Minimax delay lower bound]
+\label{thm:delay-lower-bound}
+Fix $\alpha \in (0, 1/2)$, $\delta \in (0, 1/4)$, $\Delta \in (0, \alpha)$, and delay $d \ge 1$. Let $\mathcal{P}^{(d)}(\Delta)$ be the class of pairs $(P_0, P_1)$ with $P_0 \in H_0^{(d)}$ and $\E_{P_1}[\mathrm{err}_t \mid \F_{t-d}] = \alpha + \Delta$ for all $t \ge d$. Then every sequential test stopping time $\tau$ satisfying $\Prob_{P_0}(\tau < \infty) \le \delta$ for all $P_0 \in H_0^{(d)}$ obeys
+\begin{equation}
+  \sup_{(P_0, P_1) \in \mathcal{P}^{(d)}(\Delta)} \E_{P_1}[\tau]
+  \;\ge\; \frac{\alpha(1-\alpha)}{4}\,\frac{d\log(1/(4\delta))}{\Delta^2} - d.
+  \label{eq:delay-lb}
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+Construct a block-duplicated adversary: draw i.i.d.\ block indicators $U_0, U_1, \dots \in \{0,1\}$ with $U_k \sim \mathrm{Bernoulli}(\alpha)$ under $P_0$ and $U_k \sim \mathrm{Bernoulli}(\alpha+\Delta)$ under $P_1$, and set $\mathrm{err}_t := U_k$ identically for all $t \in B_k$. Because $U_k$ is independent of $\{U_j : j < k\}$, $(P_0, P_1) \in \mathcal{P}^{(d)}(\Delta)$.
+
+Let $K := \lceil \tau / d \rceil$. If $\Prob_{P_1}(\tau < \infty) < 1$, then $\E_{P_1}[\tau] = \infty$ trivially; assume therefore $\Prob_{P_1}(\tau < \infty) = 1$, so by Markov's inequality the test achieves power $\ge 1/2$ at the deterministic horizon $m := 2\,\E_{P_1}[K]$ with Type-I error $\le \delta$. The KL data-processing inequality gives $\mathrm{kl}(1/2 \,\|\, \delta) \le m \cdot \mathrm{kl}(\alpha + \Delta \,\|\, \alpha)$. Using $\mathrm{kl}(1/2 \| \delta) \ge \frac{1}{2}\log(1/(4\delta))$ and $\mathrm{kl}(\alpha+\Delta \| \alpha) \le \Delta^2/(\alpha(1-\alpha))$ yields $\E_{P_1}[K] \ge \frac{\alpha(1-\alpha)}{4}\frac{\log(1/(4\delta))}{\Delta^2}$. Since observing $K$ distinct blocks requires at least $(K-1)d$ steps, $\E_{P_1}[\tau] \ge d(\E_{P_1}[K] - 1)$.
+\end{proof}
+
+\paragraph{Rate comparison and constant gap.}
+Within the block-duplicated class ($\sigma_d^2 = \alpha(1-\alpha)$) for a change at time $0$ ($m_0 = 1$), the two-chain detector requires roughly $2\sigma_d^2 \log(2/\delta)/\Delta^2$ chain updates, and each update costs $2d$ raw steps, giving a first-order delay of $\approx 4\sigma_d^2 d \log(2/\delta)/\Delta^2$. Comparing this against the lower bound $\sigma_d^2 d \log(1/(4\delta))/(4\Delta^2)$ in \eqref{eq:delay-lb}, Proposition~\ref{prop:restart-delay} matches \eqref{eq:delay-lb} \emph{in rate} as $\Delta \to 0$ and $\delta \to 0$ with a constant-factor gap of roughly $16$ (not $8$, once the $2d$ update cadence is accounted for).
+
+More generally, writing $\sigma^2 = \alpha(1-\alpha)$ and letting $\bar{\rho}_B$ denote the average within-block pairwise error correlation, the first-order detection delay of the two-chain block detector is
+\[
+  \frac{4\sigma^2\bigl(1 + (d-1)\bar{\rho}_B\bigr)\log(2/\delta)}{\Delta^2},
+\]
+whereas an interleaved $d$-track union-bound monitor has first-order delay roughly
+\[
+  \frac{2\sigma^2 d \log(d/\delta)}{\Delta^2}.
+\]
+Because the two-chain detector pays a $2\times$ cadence factor ($2d$ vs.\ $d$ raw steps per update), at full duplication ($\bar{\rho}_B = 1$) it wins on delay only when $d > 4/\delta$---i.e., $d > 80$ at $\delta = 0.05$, so interleaved tracks remain faster at $d = 40$ under exact duplication (Section~\ref{sec:phase-transition}).
+
+% ====================================================================
+\section{Strict \texorpdfstring{$H_0^{(d)}$}{H0\^{}(d)} Null Calibration (2,000 Replications)}
+% ====================================================================
+
+Unlike $\mathrm{AR}(1)$ residuals (which retain nonzero dependence beyond lag $d$ and violate $H_0^{(d)}$), Table~\ref{tab:null-2000} evaluates empirical false-alarm rates (FAR) exclusively on three processes that \emph{strictly} satisfy $H_0^{(d)}$: \texttt{iid} Bernoulli($\alpha$), equal-weight Gaussian $\mathrm{MA}(d-1)$ thresholded at $\alpha$ (zero dependence at lag $\ge d$), and \texttt{block\_dup} (one Bernoulli($\alpha$) draw per block copied across all $d$ steps---the worst-case adversary of Theorem~\ref{thm:delay-lower-bound}). For adaptive stakes, we scale the variance floor with block variance as $\varepsilon_0 = \alpha(1-\alpha)/d$ so the floor does not shrink stakes excessively at large $d$:
+\begin{equation}
+  \hat{\nu}_k^{(p)} := \operatorname{clip}\!\left(\frac{\max(0, \hat{\mu}_k^{(p)})}{\hat{v}_k^{(p)} + (\hat{\mu}_k^{(p)})^2 + \varepsilon_0},\; 0,\; \frac{c_{\mathrm{cap}}}{\alpha}\right),
+  \qquad c_{\mathrm{cap}} = 0.90,
+  \label{eq:parity-e-bet}
+\end{equation}
+which maximizes a \emph{second-moment approximation} (aGRAPA-style) rather than exact expected log wealth. Here $\hat{\mu}_k^{(p)}$ and $\hat{v}_k^{(p)}$ are running sample means and variances computed strictly from previously revealed blocks on the \emph{same} parity chain $p$, ensuring that $\hat{\nu}_k^{(p)}$ is $\calH_{k-2}$-measurable (and therefore strictly predictable under Theorem~\ref{thm:block-eprocess}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Strict $H_0^{(d)}$ null calibration with $2{,}000$ replications and $95\%$ Wilson confidence intervals ($\alpha=0.10$, $\delta=0.05$, $\nu_{\mathrm{fix}}=5.0$, $\nu_0=0$, fresh-capital restart \eqref{eq:fresh-capital}). Exact output of \texttt{code/run\_null\_2000.py}.}
+\label{tab:null-2000}
+{\scriptsize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l r r c c c c@{}}
+\toprule
+Null Mode & $d$ & $T$ & 2-Ch (fix) [95\% CI] & 2-Ch (adp) [95\% CI] & $d$-Trk (fix) [95\% CI] & \texttt{avg1}$(1/\delta)^*$ [95\% CI] \\
+\midrule
+\texttt{iid}       & $10$ & $4000$ & $0.0435\;[0.035,0.053]$ & $0.0060\;[0.003,0.010]$ & $0.0265\;[0.020,0.034]$ & $0.0285\;[0.022,0.037]$ \\
+\texttt{iid}       & $40$ & $8000$ & $0.0190\;[0.014,0.026]$ & $0.0040\;[0.002,0.008]$ & $0.0210\;[0.016,0.028]$ & $0.0210\;[0.016,0.028]$ \\
+\texttt{ma\_corr}  & $10$ & $4000$ & $0.0320\;[0.025,0.041]$ & $0.0070\;[0.004,0.012]$ & $0.0165\;[0.012,0.023]$ & $0.0275\;[0.021,0.036]$ \\
+\texttt{ma\_corr}  & $40$ & $8000$ & $0.0365\;[0.029,0.046]$ & $0.0065\;[0.004,0.011]$ & $0.0110\;[0.007,0.017]$ & $0.0280\;[0.022,0.036]$ \\
+\texttt{block\_dup}& $10$ & $4000$ & $0.0205\;[0.015,0.028]$ & $0.0045\;[0.002,0.009]$ & $0.0030\;[0.001,0.007]$ & $0.0260\;[0.020,0.034]$ \\
+\texttt{block\_dup}& $40$ & $8000$ & $0.0330\;[0.026,0.042]$ & $0.0010\;[0.000,0.004]$ & $0.0015\;[0.001,0.004]$ & $0.0255\;[0.019,0.033]$ \\
+\bottomrule
+\end{tabular}}
+\\{\footnotesize $^*$\texttt{avg1}$(1/\delta)$ is valid at a fixed deterministic time only \citep{vovk2021evalues}; anytime-valid cross-filtration combination requires \citet{choe2024combining}.}
+\end{table}
+
+Table~\ref{tab:null-2000} reveals an important honesty point: empirical FARs far below $\delta = 0.05$---such as $0.0010$ for adaptive 2-chain and $0.0015$ for $d$-track under \texttt{block\_dup} at $d=40$---are \emph{not} a bonus feature; they reflect finite-horizon conservativeness from the union bound and cautious betting, which translates directly into slower power when shifts are small.
+
+% ====================================================================
+\section{Approximate Small-Shift Growth-Rate Phase Transition}
+\label{sec:phase-transition}
+% ====================================================================
+
+In the small-shift quadratic regime (below the stake cap $\nu \le c_{\mathrm{cap}}/\alpha$), let $\sigma^2 = \alpha(1-\alpha)$ and let $\bar{\rho}_B$ be the average pairwise error correlation within a block of length $d$. An interleaved track updates every $d$ steps without pooling across lags, yielding per-observation expected log-wealth growth rate $g_t / d \approx \frac{\Delta^2}{2d\sigma^2}$. A parity-chain block average preserves signal $\Delta$ while reducing variance to $\sigma_{\mathrm{blk}}^2 = \frac{\sigma^2}{d}(1 + (d-1)\bar{\rho}_B)$; updating every $2d$ steps yields $g_2 / (2d) \approx \frac{\Delta^2}{4\sigma^2(1 + (d-1)\bar{\rho}_B)}$. The \textbf{approximate small-shift growth-rate ratio} is therefore
+\begin{equation}
+  \frac{g_2 / (2d)}{g_t / d}
+  \;\approx\; \frac{d}{2\bigl(1 + (d-1)\bar{\rho}_B\bigr)},
+  \qquad
+  \bar{\rho}_B^* = \frac{d - 2}{2(d - 1)} \;\xrightarrow{d \to \infty}\; \frac{1}{2}.
+  \label{eq:phase-transition}
+\end{equation}
+Below $\bar{\rho}_B^* \approx 1/2$ (and before hitting the stake cap), block averaging dominates interleaved tracks by up to $d/2\times$ in per-observation growth rate; above $\bar{\rho}_B^* \approx 1/2$, variance reduction vanishes and interleaved tracks win on update cadence.
+
+\paragraph{Growth-rate vs.\ delay crossover.}
+Equation~\eqref{eq:phase-transition} compares growth rates only and ignores the different alarm thresholds ($2/\delta$ for two chains vs.\ $d/\delta$ for $d$ tracks). Equating the first-order delay formulas from Section~4 yields the \emph{threshold-adjusted delay crossover}
+\begin{equation}
+  \bar{\rho}_{\mathrm{del}}^*
+  \;=\; \frac{\frac{d}{2}\,\frac{\log(d/\delta)}{\log(2/\delta)} - 1}{d - 1}.
+  \label{eq:delay-crossover}
+\end{equation}
+For $\delta = 0.05$, $\bar{\rho}_{\mathrm{del}}^*$ rises well above $\bar{\rho}_B^*$: $\bar{\rho}_{\mathrm{del}}^* = 0.687$ at $d=10$ (vs.\ $\bar{\rho}_B^* = 0.444$), $0.802$ at $d=20$ (vs.\ $0.474$), $0.904$ at $d=40$ (vs.\ $0.487$), and $1.000$ at $d = 4/\delta = 80$ (vs.\ $0.494$). Thus $\bar{\rho}_B^*$ governs asymptotic per-observation growth rate, while $\bar{\rho}_{\mathrm{del}}^*$ governs actual first-order detection delay at a fixed alarm level $\delta$.
+
+Table~\ref{tab:oracle-rmd} verifies \eqref{eq:phase-transition} using \emph{oracle} stakes $\nu^* = \arg\max_{\nu \in [0, 0.9/\alpha]} \E[\log(1+\nu e)]$ under the identical fresh-capital restart mixture \eqref{eq:fresh-capital} ($\nu_0 = 0$), reporting \textbf{restricted mean detection delay (RMD)} censored at $T_{\mathrm{post}}$ to prevent survivorship bias.
+
+\begin{table}[!htbp]
+\centering
+\caption{Fresh-capital restart comparison (late break at $50d$, $\alpha=0.10$, $\delta=0.05$, $200$ reps, seed $999$). Oracle columns are exact output of \texttt{code/run\_restart\_comparison.py}; adaptive 2-chain column (\texttt{2-ch Adp}) is from \texttt{code/run\_adaptive\_rmd.py}. \texttt{avg1}$(1/\delta)^*$ is fixed-time valid only.}
+\label{tab:oracle-rmd}
+{\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l r r r r r r r r r@{}}
+\toprule
+Mode & $d$ & $\Delta$ & $g_2/(2d)$ & $g_t/d$ & Ratio & 2-ch Orc (det\%) & 2-ch Adp (det\%) & $d$-trk Orc (det\%) & \texttt{avg1}$(1/\delta)^*$ \\
+\midrule
+\texttt{iid} & $10$ & $0.02$ & $0.00108$ & $0.00022$ & $4.9\times$  & $2{,}679$ ($100\%$) & $4{,}513$ ($100\%$) & $9{,}490$ ($96\%$)  & $8{,}187$ ($100\%$) \\
+\texttt{iid} & $10$ & $0.05$ & $0.00571$ & $0.00124$ & $4.6\times$  & $772$ ($98\%$)      & $965$ ($100\%$)     & $1{,}673$ ($100\%$) & $1{,}491$ ($100\%$) \\
+\texttt{iid} & $40$ & $0.02$ & $0.00097$ & $0.00005$ & $18.5\times$ & $3{,}654$ ($100\%$) & $5{,}091$ ($100\%$) & $16{,}000$ ($0\%$)  & $15{,}994$ ($0\%$) \\
+\texttt{iid} & $40$ & $0.03$ & $0.00191$ & $0.00011$ & $16.8\times$ & $2{,}251$ ($98\%$)  & $2{,}697$ ($100\%$) & $11{,}743$ ($15\%$) & $11{,}314$ ($42\%$) \\
+\texttt{iid} & $40$ & $0.05$ & $0.00372$ & $0.00030$ & $12.3\times$ & $1{,}299$ ($99\%$)  & $1{,}530$ ($100\%$) & $5{,}457$ ($46\%$)  & $4{,}884$ ($78\%$) \\
+\texttt{iid} & $40$ & $0.25$ & $0.01445$ & $0.00568$ & $2.5\times$  & $343$ ($100\%$)     & $577$ ($100\%$)     & $636$ ($97\%$)      & $626$ ($96\%$) \\
+\midrule
+\texttt{ma\_weak} & $40$ & $0.03$ & $0.00103$ & $0.00011$ & $9.1\times$ & $3{,}599$ ($100\%$) & $4{,}706$ ($100\%$) & $11{,}805$ ($13\%$) & $11{,}215$ ($38\%$) \\
+\texttt{ma\_weak} & $40$ & $0.05$ & $0.00258$ & $0.00031$ & $8.3\times$ & $2{,}171$ ($97\%$)  & $2{,}306$ ($100\%$) & $5{,}522$ ($40\%$)  & $4{,}980$ ($73\%$) \\
+\midrule
+\texttt{ma\_corr} & $40$ & $0.05$ & $0.00035$ & $0.00030$ & $1.2\times$ & $5{,}195$ ($38\%$)  & $5{,}578$ ($22\%$)  & $5{,}835$ ($10\%$)  & $5{,}186$ ($40\%$) \\
+\texttt{ma\_corr} & $40$ & $0.25$ & $0.00597$ & $0.00567$ & $1.1\times$ & $1{,}035$ ($83\%$)  & $1{,}303$ ($60\%$)  & $1{,}047$ ($80\%$)  & $958$ ($86\%$) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ====================================================================
+\section{Proof Sketches for Supporting Extensions}
+\label{sec:sketches}
+% ====================================================================
+
+We briefly record three supporting results (proofs omitted for brevity in this note):
+\begin{enumerate}
+  \item \textbf{Berbee $\beta$-mixing leakage (sketch).} For a strictly stationary $\beta$-mixing null stream with guard gap $g \ge 0$ separating consecutive blocks, Berbee's coupling lemma \citep{berbee1979random} yields $\Prob(\tau_{\mathrm{PE}} \le K_T) \le \delta + K_T \beta(d + 2g)$, where $K_T := \lfloor T/(d+g)\rfloor$.
+  \item \textbf{Closed-loop delayed ACI coverage (sketch).} Hysteresis-gating $\tau_{\mathrm{PE}}$ (at most $S$ transitions between $\gamma_{\mathrm{base}}$ and $\gamma_{\max}$) into delayed ACI $\alpha_{t+1} = \alpha_t + \gamma_t(\alpha - \mathrm{err}_{t-d+1})$ keeps $\alpha_t \in [-d\gamma_{\max}(1-\alpha),\, 1 + d\gamma_{\max}\alpha]$; discrete Abel summation gives
+  \[
+    \left|\frac{1}{T}\sum_{t=1}^T \mathrm{err}_t - \alpha\right|
+    \le \frac{1 + d\gamma_{\max}}{\gamma_{\mathrm{base}} T} + \frac{d-1}{T}
+    + \frac{S(1 + d\gamma_{\max})}{T}\!\left(\frac{1}{\gamma_{\mathrm{base}}} - \frac{1}{\gamma_{\max}}\right).
+  \]
+  \item \textbf{Discrete stability limit for delayed ACI (sketch).} Linearizing around equilibrium with density $\kappa = f_S(q_{1-\alpha})$ gives $z^d - z^{d-1} + \gamma\kappa = 0$, whose exact stability boundary is $\gamma\kappa < 2\sin\!\left(\frac{\pi}{2(2d-1)}\right)$ (recovering $\gamma\kappa < 2$ at $d=1$ and the classical $\tau_0\kappa < \pi/2$ limit as $d\to\infty$).
+\end{enumerate}
+
+% ====================================================================
+\section{Discussion and Limitations}
+% ====================================================================
+
+PARITY-E is not a universal replacement for interleaved track monitors \citep{arnold2023sequential,choe2024combining}. Its concrete advantage holds when within-block correlation stays well below the delay crossover $\bar{\rho}_{\mathrm{del}}^*$ (and below $\bar{\rho}_B^* \approx 1/2$ for asymptotic growth rate), shifts remain small enough not to saturate the stake cap, and delay $d$ is moderately large. Two key open steps before full journal submission are (i) benchmarking head-to-head against an anytime-valid cross-filtration rule from \citet{choe2024combining}, and (ii) evaluating on a longer, higher-frequency real dataset with a documented structural break (such as electricity load or daily financial returns).
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Illustrative Macroeconomic Case Study: U.S.\ CPI-U (2000--2025)}
+
+As a short, illustrative real-data check under a $d = 2$ month publication lag, we evaluate $309$ monthly U.S.\ CPI-U 12-month (\%) inflation observations (Jan 2000--Sep 2025, BLS) using feasible forecast $\hat{y}_t := y_{t-2}$ (zero look-ahead), target coverage $85\%$ ($\alpha = 0.15$), and evaluation window Jan 2008--Sep 2025 ($213$ months; \texttt{code/run\_phase3\_real\_and\_theory.py}). Because this window is short ($24$-month crisis periods), it illustrates delayed ACI behavior rather than detector power: PARITY-E did not cross $2/\delta = 40$ during 2008--2009.
+
+\begin{table}[!htbp]
+\centering
+\caption{Out-of-sample performance on real U.S.\ CPI-U YoY inflation (Jan 2008--Sep 2025, feasible lag $d=2$, nominal $85\%$).}
+\label{tab:cpi}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+Method & Overall Cov. & Width (pp) & 2008--09 Cov. & 2021--22 Cov. \\
+\midrule
+Split CP (static)       & $0.8451$ & $1.800$ & $0.5833$ & $0.5833$ \\
+Rolling 36m Window CP   & $0.8779$ & $2.094$ & $0.7500$ & $0.7917$ \\
+Delayed ACI ($d=2$)     & $0.8592$ & $2.289$ & $0.7500$ & $0.8333$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig_ch24_real_us_cpi.pdf}
+  \caption{Real U.S.\ CPI-U monthly YoY inflation (2000--2025, BLS, feasible $d=2$ lag): Delayed ACI $85\%$ band (top) and 24-month rolling coverage (bottom).}
+  \label{fig:cpi}
+\end{figure}
+
+\section{Reproducibility Scripts}
+
+All tables and figures are reproduced by the bundled scripts in \texttt{code/}:
+\begin{itemize}
+  \item \texttt{run\_null\_2000.py} (Table~\ref{tab:null-2000}),
+  \item \texttt{run\_restart\_comparison.py} and \texttt{run\_adaptive\_rmd.py} (Table~\ref{tab:oracle-rmd}),
+  \item \texttt{run\_phase3\_real\_and\_theory.py} (Table~\ref{tab:cpi} and Figure~\ref{fig:cpi}).
+\end{itemize}
+
+\end{document}
